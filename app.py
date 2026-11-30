@@ -16,6 +16,7 @@ from typing import List
 from dotenv import load_dotenv
 import streamlit as st
 from PyPDF2 import PdfReader
+from retrieval import extract_pdf_text, select_chunks
 from sentence_transformers import SentenceTransformer
 import faiss
 import numpy as np
@@ -66,12 +67,7 @@ def extract_text_from_pdf(pdf_file) -> str:
     Returns:
         str: Extracted text from PDF
     """
-    pdf_reader = PdfReader(pdf_file)
-    text = ""
-    for page_num in range(len(pdf_reader.pages)):
-        page = pdf_reader.pages[page_num]
-        text += page.extract_text()
-    return text
+    return extract_pdf_text(PdfReader(pdf_file))
 
 
 def chunk_text(text: str, chunk_size: int = 500, overlap: int = 100) -> List[str]:
@@ -148,13 +144,7 @@ def search_faiss_index(
     query_embedding = embedding_model.encode([query], convert_to_tensor=False)
     query_embedding = np.asarray(query_embedding).astype('float32')
     
-    # Search the index
-    distances, indices = index.search(query_embedding, k)
-    
-    # Retrieve corresponding chunks
-    relevant_chunks = [chunks[i] for i in indices[0]]
-    
-    return relevant_chunks
+    return select_chunks(index, query_embedding, chunks, k)
 
 
 # ============================================================================
@@ -224,6 +214,8 @@ def generate_answer(
     Returns:
         Generated answer from Gemini
     """
+    if not os.getenv("GEMINI_MODEL"):
+        return "Set GEMINI_MODEL to a model available to your Gemini account."
     if not GEMINI_CLIENT_TYPE:
         return "Gemini API not initialized. Please check your API key."
     
@@ -245,7 +237,7 @@ Cite which source (document or web) the information comes from.
     try:
         # Try with new google-genai package
         if GEMINI_CLIENT_TYPE == "genai":
-            models_to_try = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-pro"]
+            models_to_try = [os.getenv("GEMINI_MODEL", "")]
             
             for model in models_to_try:
                 try:
@@ -261,7 +253,7 @@ Cite which source (document or web) the information comes from.
         
         # Fallback to legacy google-generativeai package
         else:
-            models_to_try = ["gemini-1.5-flash", "gemini-pro"]
+            models_to_try = [os.getenv("GEMINI_MODEL", "")]
             
             for model_name in models_to_try:
                 try:
@@ -324,7 +316,11 @@ with st.sidebar:
         if st.button("Process PDF", use_container_width=True):
             with st.spinner("Processing PDF..."):
                 # Extract text
-                pdf_text = extract_text_from_pdf(uploaded_file)
+                try:
+                    pdf_text = extract_text_from_pdf(uploaded_file)
+                except Exception as error:
+                    st.error(f"Unable to process PDF: {error}")
+                    st.stop()
                 
                 # Split into chunks
                 text_chunks = chunk_text(pdf_text)

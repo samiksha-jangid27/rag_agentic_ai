@@ -1,117 +1,43 @@
-# RAG + Web Search Agent
+# Document + web research assistant
 
-A simple, beginner-friendly Agentic AI project that combines Retrieval Augmented Generation (RAG) with live web search.
+A Streamlit learning project combining PDF retrieval with Serper web search and Gemini answer generation. The embedding model runs locally; answer generation and web search use external APIs.
 
-## Project Overview
+## How it works
 
-This is a single-file Streamlit application that demonstrates:
-- **RAG (Retrieval Augmented Generation)**: Upload a PDF, extract text, create embeddings, and retrieve relevant chunks
-- **Web Search**: Live Google search using Serper API
-- **LLM Integration**: Combine document + web context and send to OpenAI for intelligent answers
+PDF → text extraction → overlapping chunks → sentence-transformer embeddings → in-memory FAISS retrieval. Relevant text and web snippets are passed to Gemini. The interface shows retrieved chunks and web URLs alongside the answer.
 
-## Architecture
+## Run locally
 
-```
-User Input (PDF + Question)
-    ↓
-[1] PDF Text Extraction → [2] Text Chunking → [3] Embedding (sentence-transformers)
-    ↓
-[4] FAISS Index Storage (in-memory)
-    ↓
-Query Processing:
-├─ Retrieve relevant chunks from FAISS
-├─ Perform web search via Serper API
-├─ Combine contexts
-└─ Send to OpenAI ChatCompletion
-    ↓
-Display Answer + Sources in Streamlit
-```
+Use Python 3.12 in a virtual environment:
 
-## Setup
-
-### 1. Install Dependencies
-```bash
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-### 2. Set Up Environment Variables
-- Copy `.env.example` to `.env`
-- Add your API keys:
-  - `OPENAI_API_KEY`: Get from https://platform.openai.com/api-keys
-  - `SERPER_API_KEY`: Get from https://serper.dev
-
-### 3. Run the App
-```bash
+cp .env.example .env
+# Fill GEMINI_API_KEY, SERPER_API_KEY and GEMINI_MODEL in .env.
 streamlit run app.py
 ```
 
-The app will open in your browser at `http://localhost:8501`
+Choose a Gemini model available to your account. No OpenAI key is used. The embedding model downloads on first use. Upload a text-based PDF, select **Process PDF**, and then ask a question. Scanned PDFs require OCR first.
 
-## How to Use
+## Validation
 
-1. **Upload PDF**: Use the sidebar file uploader to select a PDF document
-2. **Process PDF**: Click "Process PDF" button to:
-   - Extract text from the PDF
-   - Split into overlapping chunks (500 chars with 100 char overlap)
-   - Create embeddings using sentence-transformers
-   - Build FAISS index for fast similarity search
-3. **Ask a Question**: Enter your question in the text input field
-4. **Get Answer**: Click "Search & Generate Answer" to:
-   - Search FAISS for top 3 relevant document chunks
-   - Perform live web search via Serper API
-   - Send combined context to OpenAI ChatCompletion
-   - Display comprehensive answer citing sources
+```sh
+python -m unittest discover -s tests -v
+python -m compileall -q app.py retrieval.py
+```
 
-## Code Structure
+The deterministic tests cover empty/scanned PDFs, small retrieval indexes, invalid neighbor indices and empty documents. CI runs these tests without provider credentials. They do not validate live Gemini or Serper availability.
 
-### Key Functions (all in `app.py`):
+## Scope and limitations
 
-**PDF & Text Processing:**
-- `extract_text_from_pdf()` - Extract text from uploaded PDF file
-- `chunk_text()` - Split text into overlapping chunks for RAG
+- Session state and the index are in memory; restarting clears the document.
+- Answer citations are model-generated; inspect the displayed source text and URLs.
+- This is a retrieval demo, not an autonomous planning agent or an evaluated factuality system.
+- Provider quotas, model availability and network errors can prevent answers.
+- A dependency lock and a larger, page-labeled evaluation set remain future work.
 
-**Embeddings & Vector Search:**
-- `create_faiss_index()` - Build FAISS index from embeddings
-- `search_faiss_index()` - Retrieve top-k most relevant chunks from FAISS
+## Source map
 
-**Web Search & LLM:**
-- `search_web()` - Perform Google search using Serper API
-- `generate_answer()` - Call OpenAI with combined document + web context
-
-## Technologies Used
-
-- **Streamlit**: Web UI framework
-- **OpenAI**: LLM (gpt-3.5-turbo)
-- **sentence-transformers**: Embedding model (all-MiniLM-L6-v2)
-- **FAISS**: Vector database for similarity search
-- **Serper API**: Google Search API
-- **PyPDF2**: PDF text extraction
-
-## Key Concepts for Learning
-
-1. **Text Chunking**: Breaking large documents into manageable pieces with overlap
-2. **Embeddings**: Converting text to numerical vectors for similarity search
-3. **FAISS**: Efficient vector similarity search in-memory
-4. **RAG**: Combining retrieved context with LLM for better answers
-5. **Web Search Integration**: Augmenting RAG with live web data
-6. **Context Combination**: Merging multiple sources for comprehensive answers
-
-## Notes for Classroom Demo
-
-- The embedding model runs locally (no API key needed)
-- FAISS index is stored in Streamlit session state (resets on page reload)
-- Keep PDF documents under 50 pages for fast processing
-- Web search requires active Serper API account
-- Model used: gpt-3.5-turbo (set in `call_openai()` function)
-
-## Common Issues
-
-**"API key not found"**: Check your `.env` file has the correct API keys
-
-**"Module not found"**: Make sure all packages from `requirements.txt` are installed
-
-**"Slow PDF processing"**: Large PDFs (100+ pages) may take time. Sentence-transformers will download the model on first run (~50MB)
-
----
-
-**Created for**: Agentic AI Class Assignment (Beginner Level)
+`app.py` contains the interface and integrations; `retrieval.py` contains provider-independent guards; `tests/` contains regressions. Keep API keys in a local `.env` file.
